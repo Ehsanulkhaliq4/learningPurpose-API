@@ -22,9 +22,9 @@ public class UserServiceImpl implements UserService {
     //Creating User
     @Override
     public User createUser(User user, Set<UserRole> userRoles) throws Exception {
-        User local=this.userRepository.findByUsername(user.getUsername());
-        User email = this.userRepository.findByEmailContaining(user.getEmail());
-        if (email!=null && local !=null){
+        // exists* queries do not throw when duplicate rows already exist in the DB.
+        if (this.userRepository.existsByUsername(user.getUsername())
+                || this.userRepository.existsByEmail(user.getEmail())){
             System.out.println("User is Already there!!!");
             throw new UserFoundException();
         }else {
@@ -33,14 +33,19 @@ public class UserServiceImpl implements UserService {
                 roleRepository.save(ur.getRole());
             }
             user.getUserRoles().addAll(userRoles);
-            local = this.userRepository.save(user);
+            User local = this.userRepository.save(user);
+            return local;
         }
-        return local;
     }
     //getting user by username
     @Override
     public User getUser(String username) {
-        return this.userRepository.findByUsername(username);
+        return this.userRepository.findFirstByUsernameOrderByIdAsc(username);
+    }
+
+    @Override
+    public User updateUser(User user) {
+        return this.userRepository.save(user);
     }
 
     public List<User> getAllUsers(){
@@ -49,7 +54,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public User getUserByEmail(String email){
-        return this.userRepository.findByEmailContaining(email);
+        return this.userRepository.findFirstByEmailContainingOrderByIdAsc(email);
     }
 
     @Override

@@ -5,14 +5,22 @@ import com.exam.examserver.model.Role;
 import com.exam.examserver.model.User;
 import com.exam.examserver.model.UserRole;
 import com.exam.examserver.service.ForgotPassword.EmailService;
+import com.exam.examserver.service.ProfileImageService;
 import com.exam.examserver.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.security.Principal;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @RestController
@@ -27,11 +35,16 @@ public class UserController {
 
     @Autowired
     private EmailService emailService;
+    @Autowired
+    private ProfileImageService profileImageService;
 
     //Creating User
     @PostMapping("/")
     public User createUser(@RequestBody User user) throws Exception {
-        user.setProfile("default.png");
+        // Signup can include the URL returned by /user/profile-image.
+        String uploadedProfile = user.getProfile();
+        user.setProfile(uploadedProfile != null && uploadedProfile.startsWith("/uploads/profiles/")
+                ? uploadedProfile : "default.png");
         //going to encode password with BCryptPasswordEncoder
         user.setPassword(this.bCryptPasswordEncoder.encode(user.getPassword()));
 
@@ -103,12 +116,50 @@ public class UserController {
                 "            <p>&copy; 2024 Learning Purpose. All rights reserved.</p>\n" +
                 "        </div>\n" +
                 "    </div>";
-        emailService.sendEmailWithHtmlTags(savedUser.getEmail(),
+        // The user is already saved at this point. A mail-server problem must not
+        // turn a successful signup into an HTTP 500 response for the frontend.
+        try {
+            emailService.sendEmailWithHtmlTags(savedUser.getEmail(),
 
-                "Thanks For Sign Up : Email From  Learning-Purpose",message);
+                    "Thanks For Sign Up : Email From  Learning-Purpose",message);
+        } catch (Exception e) {
+            System.out.println("Could not send welcome email to " + savedUser.getEmail() + ": " + e.getMessage());
+        }
         return savedUser;
     }
-    //update User
+
+    // Used during signup — the returned URL is sent with the new user.
+    @PostMapping(value = "/profile-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<?> uploadProfileImage(@RequestParam("image") MultipartFile image) {
+        try {
+            return ResponseEntity.ok(Map.of("url", profileImageService.store(image)));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (IOException e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Could not save the image. Please try again.");
+        }
+    }
+
+    // Used from the profile page — replaces the signed-in user's picture.
+    @PutMapping(value = "/profile-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<?> changeProfileImage(@RequestParam("image") MultipartFile image,
+                                                Principal principal) {
+        User user = userService.getUser(principal.getName());
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("User not found");
+        }
+        try {
+            user.setProfile(profileImageService.store(image));
+            return ResponseEntity.ok(Map.of("profile", userService.updateUser(user).getProfile()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (IOException e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Could not save the image. Please try again.");
+        }
+    }
 
     //Get User by username
     @GetMapping("/{username}")
@@ -136,7 +187,7 @@ public class UserController {
     //User not found exception
     @ExceptionHandler(UserFoundException.class)
     public ResponseEntity<?> exceptionHandler(UserFoundException ex){
-        return new ResponseEntity<>(ex,HttpStatus.NOT_FOUND);
+        return new ResponseEntity<>(ex.getMessage(),HttpStatus.CONFLICT);
     }
 
 }

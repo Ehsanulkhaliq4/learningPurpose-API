@@ -10,6 +10,14 @@ public interface UserRepository extends JpaRepository<User,Long> {
 
     public User findByEmailContaining(String email);
 
+    // Duplicate-safe queries: the plain finders above throw when more than one
+    // row matches (which happens when old duplicate signups exist in the DB).
+    boolean existsByUsername(String username);
+    boolean existsByEmail(String email);
+    boolean existsByEmailContaining(String email);
+    User findFirstByUsernameOrderByIdAsc(String username);
+    User findFirstByEmailContainingOrderByIdAsc(String email);
+
     Optional<User> findByEmailToken(String id);
 
 }

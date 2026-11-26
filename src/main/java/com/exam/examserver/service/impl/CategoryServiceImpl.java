@@ -35,8 +35,7 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     public void deleteCategory(Long categoryId) {
-        Category category = new Category();
-        category.setCid(categoryId);
-        this.categoryRepository.delete(category);
+        // Load the entity first so the cascaded quizzes/questions are removed too.
+        this.categoryRepository.findById(categoryId).ifPresent(this.categoryRepository::delete);
     }
 }

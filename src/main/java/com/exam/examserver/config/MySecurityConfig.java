@@ -36,8 +36,12 @@ public class MySecurityConfig {
                 csrf(csrf->csrf.disable())
                 .cors(cors->cors.disable())
                 .authorizeHttpRequests(auth->auth
-                        .requestMatchers("/generate-token","/user/","/api/").permitAll()
+                        .requestMatchers("/generate-token", "/user/", "/api/").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/user/profile-image").permitAll()
+                        .requestMatchers("/uploads/**").permitAll()
+                        .requestMatchers("/api/get-otp","/api/verify-otp","/api/change-password").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/dashboard/**").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(ex->ex.authenticationEntryPoint(unAuthorizeHandler))
                 .sessionManagement(session->session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));

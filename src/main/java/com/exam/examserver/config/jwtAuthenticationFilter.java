@@ -27,36 +27,32 @@ public class jwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
 
        final String requestTokenHeader = request.getHeader("Authorization");
-        String username=null;
-        String jwtToken=null;
-        if(requestTokenHeader!=null && requestTokenHeader.startsWith("Bearer")){
-            jwtToken=requestTokenHeader.substring(7);
-            try {
-                username = this.jwtUtils.extractUsername(jwtToken);
-            }catch (ExpiredJwtException e){
-                e.printStackTrace();
-                System.out.println("Jwt Token Has Been Expired!!!");
-            }catch (Exception e){
-                e.printStackTrace();
-                System.out.println("Error Founded in Jwt");
-            }
-        }else {
-            System.out.println("Invalid Token : Not Start With Bearer String!!!");
-        }
-        //Validate
-        if (username != null && SecurityContextHolder.getContext().getAuthentication()==null){
-            final UserDetails userDetails = this.userDetailsService.loadUserByUsername(username);
-            if (this.jwtUtils.validateToken(jwtToken,userDetails)){
-                //token is valid
-                UsernamePasswordAuthenticationToken usernamePasswordAuthenticationToken=
-                        new UsernamePasswordAuthenticationToken(userDetails,null,userDetails.getAuthorities());
-                usernamePasswordAuthenticationToken
-                        .setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                SecurityContextHolder.getContext().setAuthentication(usernamePasswordAuthenticationToken);
-            }
-        }else {
-            System.out.println("Token is Not Valid !!!");
-        }
-        filterChain.doFilter(request,response);
+       if (requestTokenHeader == null || !requestTokenHeader.startsWith("Bearer ")) {
+           filterChain.doFilter(request, response);
+           return;
+       }
+
+       String jwtToken = requestTokenHeader.substring(7);
+       String username=null;
+       try {
+           username = this.jwtUtils.extractUsername(jwtToken);
+       }catch (ExpiredJwtException e){
+           System.out.println("Jwt Token Has Been Expired!!!");
+       }catch (Exception e){
+           System.out.println("Error Founded in Jwt: " + e.getMessage());
+       }
+       //Validate
+       if (username != null && SecurityContextHolder.getContext().getAuthentication()==null){
+           final UserDetails userDetails = this.userDetailsService.loadUserByUsername(username);
+           if (this.jwtUtils.validateToken(jwtToken,userDetails)){
+               //token is valid
+               UsernamePasswordAuthenticationToken usernamePasswordAuthenticationToken=
+                       new UsernamePasswordAuthenticationToken(userDetails,null,userDetails.getAuthorities());
+               usernamePasswordAuthenticationToken
+                       .setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+               SecurityContextHolder.getContext().setAuthentication(usernamePasswordAuthenticationToken);
+           }
+       }
+       filterChain.doFilter(request,response);
     }
 }
